@@ -1,0 +1,9 @@
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<label class="form-label" for="title">Title</label>
+<input class="form-control form-control-lg mb-3" id="title" name="title" value="{{ title }}"
+       maxlength="{{ title_max }}" required autofocus autocomplete="off">
+<label class="form-label" for="content">Description</label>
+{# The newline after the opening tag is dropped by browsers, which protects a leading blank line. #}
+<textarea class="form-control" id="content" name="content" rows="14" maxlength="{{ content_max }}" required data-counter="counter">
+{{ content }}</textarea>
+<div class="form-text text-end"><span id="counter">0</span> / {{ content_max }}</div>

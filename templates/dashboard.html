@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Welcome, {{ g.user.username }}</h1>
+    <p>Only you can open these notes.</p>
+  </div>
+  <a class="btn btn-accent" href="{{ url_for('create_note') }}">Create note</a>
+</div>
+
+<section class="overview" aria-label="Overview">
+  <div class="count">
+    <span class="count-number">{{ total }}</span>
+    <span>saved {{ 'note' if total == 1 else 'notes' }}</span>
+  </div>
+  <div class="storage {{ 'ok' if status == 'active' else 'warn' }}">
+    {% if status == 'active' %}
+      <h2>Encrypted storage is on</h2>
+      <p>Titles and descriptions are sealed with AES-256-GCM before they reach the database.</p>
+    {% elif status == 'missing' %}
+      <h2>Encryption key missing</h2>
+      <p>Notes are locked. Restore your key in <code>.env</code> and restart the app.</p>
+    {% else %}
+      <h2>{{ locked }} {{ 'note' if locked == 1 else 'notes' }} cannot be decrypted</h2>
+      <p>The key may have changed, or the stored data was altered. Restore the original key.</p>
+    {% endif %}
+  </div>
+</section>
+
+{% if recent and not query %}
+<section>
+  <h2 class="section-title">Recently created</h2>
+  <div class="recent">
+    {% for note in recent %}
+      <a class="recent-item" href="{{ url_for('view_note', note_id=note.id) }}">
+        <strong>{{ note.title }}</strong>
+        <time datetime="{{ note.created_at }}">{{ note.created_at|pretty_date }}</time>
+      </a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section id="all-notes">
+  <h2 class="section-title">{{ 'Search results' if query else 'All notes' }}</h2>
+  <form class="search" method="post" action="{{ url_for('search') }}" role="search">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input class="form-control" type="search" name="q" value="{{ query }}" maxlength="150"
+           placeholder="Search by title" aria-label="Search by title" autocomplete="off" data-live-filter>
+    <button class="btn btn-accent" type="submit">Search</button>
+    {% if query %}<a class="btn btn-outline-secondary" href="{{ url_for('dashboard') }}">Clear</a>{% endif %}
+  </form>
+
+  {% if notes %}
+    <ul class="note-list">
+      {% for note in notes %}
+      <li class="note-row" data-title="{{ note.title }}">
+        <div class="note-main">
+          <a class="note-title" href="{{ url_for('view_note', note_id=note.id) }}">{{ note.title }}</a>
+          <p class="note-preview">{{ 'Cannot be decrypted with the current key.' if note.locked else note.content|truncate(110) }}</p>
+          <p class="note-dates">
+            Created <time datetime="{{ note.created_at }}">{{ note.created_at|pretty_date }}</time><br>
+            Updated <time datetime="{{ note.updated_at }}">{{ note.updated_at|pretty_date }}</time>
+          </p>
+        </div>
+        <div class="note-actions">
+          <a class="btn btn-sm btn-outline-primary" href="{{ url_for('view_note', note_id=note.id) }}">View</a>
+          {% if not note.locked %}
+            <a class="btn btn-sm btn-outline-primary" href="{{ url_for('edit_note', note_id=note.id) }}">Edit</a>
+          {% endif %}
+          <button class="btn btn-sm btn-outline-danger" type="button" data-bs-toggle="modal"
+                  data-bs-target="#deleteModal" data-delete-url="{{ url_for('delete_note', note_id=note.id) }}">Delete</button>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="empty d-none" data-no-match>No titles match. Press Search to check all notes.</p>
+  {% elif query %}
+    <p class="empty">No note title matches “{{ query }}”. Try a shorter word.</p>
+  {% else %}
+    <p class="empty">No notes yet. <a href="{{ url_for('create_note') }}">Write your first one.</a></p>
+  {% endif %}
+</section>
+{% include "_delete_modal.html" %}
+{% endblock %}

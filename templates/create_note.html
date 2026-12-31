@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}New note{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>New note</h1><p>Encrypted when you save it.</p></div>
+</div>
+<form method="post" class="editor needs-check" novalidate data-warn-unsaved>
+  {% include "_note_fields.html" %}
+  <div class="d-flex gap-2 mt-3">
+    <button class="btn btn-accent" type="submit">Encrypt and save</button>
+    <a class="btn btn-outline-secondary" href="{{ url_for('dashboard') }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

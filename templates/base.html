@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Notes{% endblock %} | Encrypted Notes</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+{% macro alerts() %}
+  {% for category, message in get_flashed_messages(with_categories=true) %}
+    <div class="alert alert-{{ category }} alert-dismissible" role="alert">
+      {{ message }}
+      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+  {% endfor %}
+{% endmacro %}
+
+{% if g.user %}
+  {% set key_ok = g.key_ok and status|default('active') == 'active' and not (note is defined and note.locked) %}
+  <header class="topbar d-lg-none">
+    <button class="btn btn-outline-light btn-sm" type="button" data-bs-toggle="offcanvas"
+            data-bs-target="#sidebar" aria-controls="sidebar">Menu</button>
+    <span class="brand">Encrypted Notes</span>
+  </header>
+
+  <aside class="sidebar offcanvas-lg offcanvas-start" id="sidebar" tabindex="-1" aria-label="Main menu">
+    <div class="sidebar-inner">
+      <div class="d-flex justify-content-between align-items-center">
+        <a class="brand" href="{{ url_for('dashboard') }}">Encrypted Notes</a>
+        <button type="button" class="btn-close btn-close-white d-lg-none" data-bs-dismiss="offcanvas"
+                data-bs-target="#sidebar" aria-label="Close menu"></button>
+      </div>
+      <a class="btn btn-accent w-100" href="{{ url_for('create_note') }}">Create new note</a>
+      <nav class="side-nav">
+        <a href="{{ url_for('dashboard') }}" {% if request.endpoint == 'dashboard' %}aria-current="page"{% endif %}>Dashboard</a>
+        <a href="{{ url_for('dashboard') }}#all-notes">All notes</a>
+      </nav>
+      <div class="side-foot">
+        <div class="seal-status {{ 'ok' if key_ok else 'warn' }}">
+          <span class="dot" aria-hidden="true"></span>
+          {{ 'AES-256 encryption on' if key_ok else 'Check encryption key' }}
+        </div>
+        <div class="who">Signed in as <strong>{{ g.user.username }}</strong></div>
+        <form method="post" action="{{ url_for('logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn btn-outline-light w-100" type="submit">Log out</button>
+        </form>
+      </div>
+    </div>
+  </aside>
+
+  <main class="content">
+    {{ alerts() }}
+    {% block content %}{% endblock %}
+  </main>
+{% else %}
+  <main class="auth">
+    <section class="auth-intro">
+      <h1>Encrypted Notes</h1>
+      <p>Your notes are sealed with AES-256 before they are saved. In the database, they look like this:</p>
+      <code class="cipher-sample">v1.q8Zr1mVhT2c0Xy7LkPd9sWnB4eFaJ6uHgR3tYiOzQvC5xNbMlK</code>
+    </section>
+    <section class="auth-form">
+      {{ alerts() }}
+      {% block auth %}{% endblock %}
+    </section>
+  </main>
+{% endif %}
+
+  <script src="{{ url_for('static', filename='vendor/bootstrap.bundle.min.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+</body>
+</html>
