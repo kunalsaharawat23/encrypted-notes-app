@@ -1,28 +1,38 @@
 """Automated tests. Run from the project folder:  python -m pytest -v
 
 Each test uses its own temporary database and throwaway keys.
+To test against Postgres, set TEST_DATABASE_URL to an EMPTY THROWAWAY database:
+its tables are deleted before every test.
 """
 
 import logging
+import os
 import re
-import sqlite3
 import sys
 from pathlib import Path
 
+import psycopg
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app import create_app  # noqa: E402
+import database  # noqa: E402
+from webapp import create_app  # noqa: E402
 from encryption import (DecryptionError, EncryptionKeyError, NoteCipher,  # noqa: E402
                         create_env_file, generate_key)
 
 PASSWORD = "correct-horse-battery"
+POSTGRES = os.environ.get("TEST_DATABASE_URL")
 
 
 @pytest.fixture
 def settings(tmp_path):
+    if POSTGRES:
+        with psycopg.connect(POSTGRES, autocommit=True) as db:
+            db.execute("DROP TABLE IF EXISTS notes, users, login_failures")
     return {
+        "DATABASE_URL": POSTGRES,  # never the real database
+        "ON_VERCEL": False,
         "TESTING": True,
         "SECRET_KEY": "test-only-secret",
         "NOTES_ENCRYPTION_KEY": generate_key(),
@@ -60,11 +70,9 @@ def add_note(client, title="Bank plan", content="Secret savings idea"):
 
 
 def rows(app, sql):
-    connection = sqlite3.connect(app.config["DATABASE"])
-    try:
-        return connection.execute(sql).fetchall()
-    finally:
-        connection.close()
+    with app.app_context():
+        found = database.run(sql).fetchall()
+        return [tuple(row.values()) if POSTGRES else tuple(row) for row in found]
 
 
 # ---------- accounts ----------
@@ -135,8 +143,9 @@ def test_create_note_is_encrypted_in_database(app, client):
     assert title.startswith("v1.") and content.startswith("v1.")
     assert "Bank" not in title and "savings" not in content
 
-    raw = Path(app.config["DATABASE"]).read_bytes()
-    assert b"Bank plan" not in raw and b"Secret savings idea" not in raw
+    if not POSTGRES:  # also search the raw database file
+        raw = Path(app.config["DATABASE"]).read_bytes()
+        assert b"Bank plan" not in raw and b"Secret savings idea" not in raw
 
     page = client.get(response.headers["Location"]).data
     assert b"Bank plan" in page and b"Secret savings idea" in page
@@ -302,15 +311,22 @@ def test_env_file_is_never_overwritten(tmp_path):
 def test_errors_keep_the_signed_in_layout(settings):
     app = create_app({**settings, "WTF_CSRF_ENABLED": True})
     client = app.test_client()
+    with app.app_context():
+        user_id = database.create_user("alice", "x")
     with client.session_transaction() as cookie:
-        database_id = 1
-        connection = sqlite3.connect(app.config["DATABASE"])
-        with connection:
-            connection.execute("INSERT INTO users (username, password_hash, created_at)"
-                               " VALUES ('alice', 'x', '2026-01-01T00:00:00+00:00')")
-        connection.close()
-        cookie["user_id"], cookie["version"] = database_id, 1
+        cookie["user_id"], cookie["version"] = user_id, 1
     response = client.post("/notes/new", data={"title": "t", "content": "c"})
     assert response.status_code == 400 and b"Signed in as" in response.data
     huge = client.post("/notes/new", data={"content": "x" * 600_000})
     assert huge.status_code == 413
+
+
+def test_vercel_settings(settings):
+    with pytest.raises(RuntimeError, match="DATABASE_URL"):
+        create_app({**settings, "ON_VERCEL": True, "DATABASE_URL": None})
+
+
+def test_failed_logins_store_no_readable_name(app, client):
+    login(client, username="someone", password="wrong-password")
+    (key,), = rows(app, "SELECT attempt_key FROM login_failures")
+    assert "someone" not in key and len(key) == 64

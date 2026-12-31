@@ -13,6 +13,11 @@ load_dotenv(BASE_DIR / ".env")
 
 
 class Config:
+    # Vercel sets these automatically.
+    ON_VERCEL = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
+    # Postgres address. Leave unset to use the local SQLite file.
+    DATABASE_URL = os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL")
+
     SECRET_KEY = os.environ.get("SECRET_KEY")
     NOTES_ENCRYPTION_KEY = os.environ.get("NOTES_ENCRYPTION_KEY")
     DATABASE = str(BASE_DIR / "instance" / "notes.db")
@@ -20,7 +25,7 @@ class Config:
     # Session cookie: unreadable by JavaScript and not sent cross-site.
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"
-    SESSION_COOKIE_SECURE = os.environ.get("SESSION_COOKIE_SECURE") == "1"
+    SESSION_COOKIE_SECURE = ON_VERCEL or os.environ.get("SESSION_COOKIE_SECURE") == "1"
     PERMANENT_SESSION_LIFETIME = timedelta(hours=1)  # idle timeout
 
     # The CSRF token lasts as long as the session, so a long edit still saves.

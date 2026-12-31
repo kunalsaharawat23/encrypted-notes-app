@@ -20,7 +20,7 @@ signed-in owner.
 |---|---|
 | Language | Python 3.10 or newer |
 | Backend | Flask, Flask-WTF (CSRF) |
-| Database | SQLite (`sqlite3`, parameterised queries) |
+| Database | SQLite on your computer, Postgres on Vercel (parameterised queries) |
 | Encryption | `cryptography` library, `AESGCM` |
 | Passwords | Werkzeug `generate_password_hash` (scrypt) |
 | Frontend | HTML5, CSS3, JavaScript, Bootstrap 5.3 (bundled, works offline) |
@@ -54,11 +54,15 @@ Fernet is also from the `cryptography` library and is authenticated, but it uses
 
 ```
 encrypted-notes-app/
-├── app.py              Routes, login, validation, errors
+├── app.py              Entry point
+├── webapp.py           Routes, login, validation, errors
 ├── config.py           Settings read from the environment
 ├── encryption.py       AES-256-GCM and key generation
-├── database.py         SQLite tables and queries
-├── requirements.txt
+├── database.py         SQLite / Postgres tables and queries
+├── requirements.txt    Needed to run the app
+├── requirements-dev.txt  Adds the test tool
+├── .python-version     Python version for Vercel
+├── .vercelignore
 ├── README.md
 ├── .env.example
 ├── .gitignore
@@ -66,7 +70,7 @@ encrypted-notes-app/
 │   ├── base.html  login.html  register.html  dashboard.html
 │   ├── create_note.html  edit_note.html  view_note.html  error.html
 │   └── _note_fields.html  _delete_modal.html
-├── static/
+├── public/static/
 │   ├── css/style.css
 │   ├── js/script.js
 │   └── vendor/         Bootstrap files and licence
@@ -81,6 +85,7 @@ encrypted-notes-app/
 - `users`: id, username, password_hash, created_at, session_version
   (`session_version` makes logout cancel old session cookies)
 - `notes`: id, user_id, encrypted_title, encrypted_content, created_at, updated_at
+- `login_failures`: attempt_key (a keyed hash), attempted_at
 
 ## Installation (Windows, VS Code)
 
@@ -113,6 +118,7 @@ Next time, only activate the environment and run `python app.py`.
 ## Testing
 
 ```powershell
+pip install -r requirements-dev.txt
 python -m pytest -v
 ```
 
@@ -127,16 +133,27 @@ tampering, wrong or missing keys, access between users, CSRF, search and logging
 - For stronger separation, set `SECRET_KEY` and `NOTES_ENCRYPTION_KEY` as environment
   variables outside the project folder and delete `.env`.
 
-## Before putting it online
+## Deploy on Vercel
 
-`python app.py` is for your own computer. A public deployment needs HTTPS,
-`SESSION_COOKIE_SECURE=1`, a production server (on Windows,
-`pip install waitress`, then `waitress-serve --call app:create_app`), and storage
-that does not get wiped. Many serverless hosts reset local SQLite files.
+Vercel cannot keep a SQLite file, so the live site uses a Postgres database.
+
+1. Push this project to GitHub.
+2. On vercel.com choose **Add New > Project** and import the repository. Keep the default
+   build settings.
+3. Under **Environment Variables** add `SECRET_KEY` and `NOTES_ENCRYPTION_KEY`, copying the
+   values from your `.env`. Never put them in GitHub. Then deploy.
+   The first deployment may show an error until step 4 is done.
+4. In the project's **Storage** tab, create a **Neon** Postgres database and connect it. This
+   adds `DATABASE_URL`.
+5. In **Deployments**, redeploy the latest one.
+
+Notes saved on your computer stay in `instance/notes.db`; they are not copied to the live site.
+Anyone who finds the site can register, so treat it as a demo.
 
 ## Known limitations
 
-- Login throttling is kept in memory, so it resets on restart.
+- Login throttling is per visitor address and username. It is not a full defence against
+  a determined attacker.
 - Registration is not rate limited, and it reports when a username is taken.
 - Logging out ends your sessions on every device.
 - Someone who can edit the database could swap or restore older encrypted values
